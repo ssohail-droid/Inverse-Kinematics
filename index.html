@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2-Joint Inverse Kinematics Demo</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .demo-area {
+            display: flex;
+            gap: 30px;
+            align-items: flex-start;
+        }
+        
+        .canvas-container {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        
+        canvas {
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 10px;
+            background: #1a1a2e;
+            cursor: crosshair;
+        }
+        
+        .controls {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            min-width: 350px;
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+        }
+        
+        .control-group h3 {
+            margin: 0 0 10px 0;
+            color: #fff;
+            font-size: 16px;
+        }
+        
+        .slider-container {
+            margin-bottom: 15px;
+        }
+        
+        .slider-container label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255,255,255,0.2);
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4CAF50;
+            cursor: pointer;
+            border: 2px solid white;
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4CAF50;
+            cursor: pointer;
+            border: 2px solid white;
+        }
+        
+        .info-display {
+            background: rgba(0,0,0,0.2);
+            border-radius: 8px;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+        
+        .theta1 { color: #4CAF50; font-weight: bold; }
+        .theta2 { color: #2196F3; font-weight: bold; }
+        .link1 { color: #4CAF50; font-weight: bold; }
+        .link2 { color: #2196F3; font-weight: bold; }
+        .target { color: #ff4444; font-weight: bold; }
+        .distance { color: #FFD700; font-weight: bold; }
+        .reachable { color: #4CAF50; font-weight: bold; }
+        .unreachable { color: #ff4444; font-weight: bold; }
+        
+        .mode-toggle {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .mode-btn {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 6px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .mode-btn.active {
+            background: #4CAF50;
+            box-shadow: 0 4px 12px rgba(76,175,80,0.3);
+        }
+        
+        .instructions {
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Interactive 2-Joint Inverse Kinematics</h1>
+        
+        <div class="demo-area">
+            <div class="canvas-container">
+                <canvas id="ikCanvas" width="600" height="500"></canvas>
+            </div>
+            
+            <div class="controls">
+                <div class="control-group">
+                    <h3>IK Solution</h3>
+                    <div class="mode-toggle">
+                        <button class="mode-btn active" id="elbowUp">Elbow Up</button>
+                        <button class="mode-btn" id="elbowDown">Elbow Down</button>
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Animation Control</h3>
+                    <div class="slider-container">
+                        <label>Animation Speed: <span id="speedValue">5</span>%</label>
+                        <input type="range" id="speedSlider" min="1" max="20" value="5">
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Arm Parameters</h3>
+                    <div class="slider-container">
+                        <label><span class="link1">Link 1 Length</span>: <span id="l1Value">150</span></label>
+                        <input type="range" id="l1Slider" min="50" max="250" value="150">
+                    </div>
+                    <div class="slider-container">
+                        <label><span class="link2">Link 2 Length</span>: <span id="l2Value">120</span></label>
+                        <input type="range" id="l2Slider" min="50" max="250" value="120">
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Real-time Mathematics</h3>
+                    <div class="info-display" id="mathDisplay">
+                        Move mouse to see calculations
+                    </div>
+                </div>
+                
+                <div class="control-group">
+                    <h3>Current State</h3>
+                    <div class="info-display" id="infoDisplay">
+                        Move mouse over canvas
+                    </div>
+                </div>
+                
+                <div class="instructions">
+                    <strong>Color Legend:</strong><br>
+                    • <span class="link1">Green</span> = Link 1 & θ₁ (base angle)<br>
+                    • <span class="link2">Blue</span> = Link 2 & θ₂ (elbow angle)<br>
+                    • <span class="target">Red</span> = Target position<br>
+                    • <span class="distance">Gold</span> = Distance values<br><br>
+                    
+                    <strong>How to use:</strong><br>
+                    • <strong>Move mouse</strong> to preview target position<br>
+                    • <strong>Left click</strong> to command arm to move to target<br>
+                    • Toggle between elbow up/down solutions<br>
+                    • Adjust link lengths and animation speed
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('ikCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoDisplay = document.getElementById('infoDisplay');
+        const mathDisplay = document.getElementById('mathDisplay');
+        
+        let L1 = 150; // Link 1 length
+        let L2 = 120; // Link 2 length
+        let targetX = 200;
+        let targetY = 200;
+        let currentTargetX = 200;
+        let currentTargetY = 200;
+        let mouseX = 200;
+        let mouseY = 200;
+        let elbowUp = true;
+        let animating = false;
+        let animationSpeed = 0.05;
+        
+        const originX = canvas.width / 2;
+        const originY = canvas.height / 2;
+        
+        // Slider controls
+        const l1Slider = document.getElementById('l1Slider');
+        const l2Slider = document.getElementById('l2Slider');
+        const l1Value = document.getElementById('l1Value');
+        const l2Value = document.getElementById('l2Value');
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValue = document.getElementById('speedValue');
+        const elbowUpBtn = document.getElementById('elbowUp');
+        const elbowDownBtn = document.getElementById('elbowDown');
+        
+        speedSlider.addEventListener('input', (e) => {
+            const speed = parseInt(e.target.value);
+            speedValue.textContent = speed;
+            animationSpeed = speed / 100;
+        });
+        
+        l1Slider.addEventListener('input', (e) => {
+            L1 = parseInt(e.target.value);
+            l1Value.textContent = L1;
+            draw();
+        });
+        
+        l2Slider.addEventListener('input', (e) => {
+            L2 = parseInt(e.target.value);
+            l2Value.textContent = L2;
+            draw();
+        });
+        
+        elbowUpBtn.addEventListener('click', () => {
+            elbowUp = true;
+            elbowUpBtn.classList.add('active');
+            elbowDownBtn.classList.remove('active');
+            draw();
+        });
+        
+        elbowDownBtn.addEventListener('click', () => {
+            elbowUp = false;
+            elbowDownBtn.classList.add('active');
+            elbowUpBtn.classList.remove('active');
+            draw();
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left - originX;
+            mouseY = -(e.clientY - rect.top - originY); // Flip Y coordinate
+            
+            if (!animating) {
+                draw();
+            }
+        });
+        
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            currentTargetX = e.clientX - rect.left - originX;
+            currentTargetY = -(e.clientY - rect.top - originY); // Flip Y coordinate
+            
+            // Start animation
+            animating = true;
+            animate();
+        });
+        
+        function drawAngleIndicator(centerX, centerY, startAngle, endAngle, radius, color, label) {
+            ctx.save();
+            
+            // Draw angle arc
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color + '40'; // Add transparency
+            ctx.lineWidth = 2;
+            
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            
+            // Draw angle arc outline
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+            ctx.stroke();
+            
+            // Draw angle label
+            const midAngle = (startAngle + endAngle) / 2;
+            const labelRadius = radius + 15;
+            const labelX = centerX + Math.cos(midAngle) * labelRadius;
+            const labelY = centerY + Math.sin(midAngle) * labelRadius;
+            
+            ctx.fillStyle = color;
+            ctx.font = 'bold 14px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            // Flip text back to normal orientation
+            ctx.scale(1, -1);
+            ctx.fillText(label, labelX, -labelY);
+            
+            ctx.restore();
+        }
+        
+        function animate() {
+            // Smoothly interpolate towards target
+            const dx = currentTargetX - targetX;
+            const dy = currentTargetY - targetY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance > 2) {
+                targetX += dx * animationSpeed;
+                targetY += dy * animationSpeed;
+                draw();
+                requestAnimationFrame(animate);
+            } else {
+                targetX = currentTargetX;
+                targetY = currentTargetY;
+                animating = false;
+                draw();
+            }
+        }
+        
+        function solveIK(targetX, targetY) {
+            const distance = Math.sqrt(targetX * targetX + targetY * targetY);
+            
+            // Check if target is reachable
+            const maxReach = L1 + L2;
+            const minReach = Math.abs(L1 - L2);
+            
+            // Update math display with step-by-step calculations
+            let mathHTML = `
+                <strong>Step 1: Calculate Distance</strong><br>
+                <span class="distance">d</span> = √(<span class="target">x²</span> + <span class="target">y²</span>)<br>
+                <span class="distance">d</span> = √(${targetX.toFixed(1)}² + ${targetY.toFixed(1)}²)<br>
+                <span class="distance">d</span> = √(${(targetX*targetX).toFixed(1)} + ${(targetY*targetY).toFixed(1)})<br>
+                <span class="distance">d = ${distance.toFixed(2)}</span><br><br>
+                
+                <strong>Step 2: Check Reachability</strong><br>
+                Max reach = <span class="link1">L₁</span> + <span class="link2">L₂</span> = ${L1} + ${L2} = ${maxReach}<br>
+                Min reach = |<span class="link1">L₁</span> - <span class="link2">L₂</span>| = |${L1} - ${L2}| = ${minReach}<br>
+                Condition: ${minReach} ≤ <span class="distance">${distance.toFixed(2)}</span> ≤ ${maxReach}<br>
+            `;
+            
+            if (distance > maxReach || distance < minReach) {
+                mathHTML += `<span class="unreachable">❌ Target unreachable!</span>`;
+                mathDisplay.innerHTML = mathHTML;
+                return null; // Unreachable
+            }
+            
+            mathHTML += `<span class="reachable">✓ Target is reachable</span><br><br>`;
+            
+            // Calculate theta2 (elbow angle)
+            const cosTheta2Raw = (targetX * targetX + targetY * targetY - L1 * L1 - L2 * L2) / (2 * L1 * L2);
+            const cosTheta2 = Math.max(-1, Math.min(1, cosTheta2Raw)); // Clamp to valid range
+            const theta2 = elbowUp ? Math.acos(cosTheta2) : -Math.acos(cosTheta2);
+            
+            mathHTML += `
+                <strong>Step 3: Calculate <span class="theta2">θ₂</span> (Elbow Angle)</strong><br>
+                Using Law of Cosines:<br>
+                cos(<span class="theta2">θ₂</span>) = (<span class="target">x²</span> + <span class="target">y²</span> - <span class="link1">L₁²</span> - <span class="link2">L₂²</span>) / (2·<span class="link1">L₁</span>·<span class="link2">L₂</span>)<br>
+                cos(<span class="theta2">θ₂</span>) = (${(targetX*targetX).toFixed(1)} + ${(targetY*targetY).toFixed(1)} - ${L1}² - ${L2}²) / (2·${L1}·${L2})<br>
+                cos(<span class="theta2">θ₂</span>) = (${(targetX*targetX + targetY*targetY).toFixed(1)} - ${(L1*L1).toFixed(1)} - ${(L2*L2).toFixed(1)}) / ${(2*L1*L2).toFixed(1)}<br>
+                cos(<span class="theta2">θ₂</span>) = ${((targetX*targetX + targetY*targetY - L1*L1 - L2*L2)).toFixed(1)} / ${(2*L1*L2).toFixed(1)}<br>
+                cos(<span class="theta2">θ₂</span>) = ${cosTheta2.toFixed(4)}<br>
+                <span class="theta2">θ₂</span> = ${elbowUp ? '' : '-'}arccos(${cosTheta2.toFixed(4)})<br>
+                <span class="theta2">θ₂ = ${(theta2 * 180 / Math.PI).toFixed(2)}°</span><br><br>
+            `;
+            
+            // Calculate theta1 (base angle)
+            const alpha = Math.atan2(targetY, targetX);
+            const beta = Math.atan2(L2 * Math.sin(theta2), L1 + L2 * Math.cos(theta2));
+            const theta1 = alpha - beta;
+            
+            mathHTML += `
+                <strong>Step 4: Calculate <span class="theta1">θ₁</span> (Base Angle)</strong><br>
+                α = atan2(<span class="target">y</span>, <span class="target">x</span>) = atan2(${targetY.toFixed(1)}, ${targetX.toFixed(1)})<br>
+                α = ${(alpha * 180 / Math.PI).toFixed(2)}°<br><br>
+                
+                β = atan2(<span class="link2">L₂</span>·sin(<span class="theta2">θ₂</span>), <span class="link1">L₁</span> + <span class="link2">L₂</span>·cos(<span class="theta2">θ₂</span>))<br>
+                β = atan2(${L2}·sin(${(theta2 * 180 / Math.PI).toFixed(2)}°), ${L1} + ${L2}·cos(${(theta2 * 180 / Math.PI).toFixed(2)}°))<br>
+                β = atan2(${(L2 * Math.sin(theta2)).toFixed(2)}, ${(L1 + L2 * Math.cos(theta2)).toFixed(2)})<br>
+                β = ${(beta * 180 / Math.PI).toFixed(2)}°<br><br>
+                
+                <span class="theta1">θ₁</span> = α - β<br>
+                <span class="theta1">θ₁</span> = ${(alpha * 180 / Math.PI).toFixed(2)}° - ${(beta * 180 / Math.PI).toFixed(2)}°<br>
+                <span class="theta1">θ₁ = ${(theta1 * 180 / Math.PI).toFixed(2)}°</span>
+            `;
+            
+            mathDisplay.innerHTML = mathHTML;
+            
+            return { theta1, theta2, distance, reachable: true };
+        }
+        
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Transform to center origin
+            ctx.save();
+            ctx.translate(originX, originY);
+            ctx.scale(1, -1); // Flip Y axis for standard math coordinates
+            
+            // Draw workspace circles
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
+            
+            // Max reach circle
+            ctx.beginPath();
+            ctx.arc(0, 0, L1 + L2, 0, 2 * Math.PI);
+            ctx.stroke();
+            
+            // Min reach circle (if applicable)
+            if (Math.abs(L1 - L2) > 0) {
+                ctx.beginPath();
+                ctx.arc(0, 0, Math.abs(L1 - L2), 0, 2 * Math.PI);
+                ctx.stroke();
+            }
+            
+            ctx.setLineDash([]);
+            
+            // Draw mouse cursor (preview target)
+            if (!animating) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(mouseX, mouseY, 6, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            
+            // Draw target
+            ctx.fillStyle = animating ? '#ff6b35' : '#ff4444';
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 8, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Solve IK
+            const solution = solveIK(targetX, targetY);
+            
+            if (solution && solution.reachable) {
+                const { theta1, theta2 } = solution;
+                
+                // Calculate joint positions
+                const joint1X = L1 * Math.cos(theta1);
+                const joint1Y = L1 * Math.sin(theta1);
+                const joint2X = joint1X + L2 * Math.cos(theta1 + theta2);
+                const joint2Y = joint1Y + L2 * Math.sin(theta1 + theta2);
+                
+                // Draw links
+                ctx.strokeStyle = '#4CAF50';
+                ctx.lineWidth = 8;
+                ctx.lineCap = 'round';
+                
+                // Link 1
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(joint1X, joint1Y);
+                ctx.stroke();
+                
+                // Link 2
+                ctx.strokeStyle = '#2196F3';
+                ctx.beginPath();
+                ctx.moveTo(joint1X, joint1Y);
+                ctx.lineTo(joint2X, joint2Y);
+                ctx.stroke();
+                
+                // Draw joints
+                ctx.fillStyle = '#fff';
+                
+                // Base joint
+                ctx.beginPath();
+                ctx.arc(0, 0, 10, 0, 2 * Math.PI);
+                ctx.fill();
+                
+                // Middle joint
+                ctx.beginPath();
+                ctx.arc(joint1X, joint1Y, 8, 0, 2 * Math.PI);
+                ctx.fill();
+                
+                // End effector
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath();
+                ctx.arc(joint2X, joint2Y, 6, 0, 2 * Math.PI);
+                ctx.fill();
+                
+                // Draw angle indicators
+                drawAngleIndicator(0, 0, 0, theta1, 50, '#4CAF50', 'θ₁');
+                drawAngleIndicator(joint1X, joint1Y, theta1, theta1 + theta2, 40, '#2196F3', 'θ₂');
+                
+                // Update info display
+                infoDisplay.innerHTML = `
+                    <strong>Final Results:</strong><br>
+                    <span class="target">Target</span>: (${targetX.toFixed(1)}, ${targetY.toFixed(1)})<br>
+                    <span class="distance">Distance</span>: ${solution.distance.toFixed(2)}<br>
+                    <span class="theta1">θ₁ (Base)</span>: ${(theta1 * 180 / Math.PI).toFixed(1)}° ●<br>
+                    <span class="theta2">θ₂ (Elbow)</span>: ${(theta2 * 180 / Math.PI).toFixed(1)}° ●<br>
+                    Solution: <span class="reachable">${elbowUp ? 'Elbow Up' : 'Elbow Down'}</span><br>
+                    Status: <span class="reachable">✓ Reachable</span>
+                `;
+            } else {
+                // Target unreachable - draw in red
+                ctx.strokeStyle = '#ff4444';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([10, 5]);
+                
+                const distance = Math.sqrt(targetX * targetX + targetY * targetY);
+                const normalizedX = (targetX / distance) * (L1 + L2);
+                const normalizedY = (targetY / distance) * (L1 + L2);
+                
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(normalizedX, normalizedY);
+                ctx.stroke();
+                
+                infoDisplay.innerHTML = `
+                    <strong>Final Results:</strong><br>
+                    <span class="target">Target</span>: (${targetX.toFixed(1)}, ${targetY.toFixed(1)})<br>
+                    <span class="distance">Distance</span>: ${distance.toFixed(2)}<br>
+                    Max Reach: <span class="link1">L₁</span> + <span class="link2">L₂</span> = ${(L1 + L2)}<br>
+                    Min Reach: |<span class="link1">L₁</span> - <span class="link2">L₂</span>| = ${Math.abs(L1 - L2)}<br>
+                    Status: <span class="unreachable">❌ Unreachable</span>
+                `;
+                
+                mathDisplay.innerHTML = `
+                    <strong>Step 1: Calculate Distance</strong><br>
+                    <span class="distance">d</span> = √(<span class="target">x²</span> + <span class="target">y²</span>)<br>
+                    <span class="distance">d</span> = √(${targetX.toFixed(1)}² + ${targetY.toFixed(1)}²)<br>
+                    <span class="distance">d = ${distance.toFixed(2)}</span><br><br>
+                    
+                    <strong>Step 2: Check Reachability</strong><br>
+                    Max reach = <span class="link1">L₁</span> + <span class="link2">L₂</span> = ${L1} + ${L2} = ${(L1 + L2)}<br>
+                    Min reach = |<span class="link1">L₁</span> - <span class="link2">L₂</span>| = |${L1} - ${L2}| = ${Math.abs(L1 - L2)}<br>
+                    Condition: ${Math.abs(L1 - L2)} ≤ <span class="distance">${distance.toFixed(2)}</span> ≤ ${(L1 + L2)}<br>
+                    <span class="unreachable">❌ Target unreachable!</span><br><br>
+                    
+                    <strong>Note:</strong> ${distance > (L1 + L2) ? 'Target too far' : 'Target too close'}
+                `;
+            }
+            
+            ctx.restore();
+            
+            // Draw coordinate axes
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 1;
+            
+            // X axis
+            ctx.beginPath();
+            ctx.moveTo(50, originY);
+            ctx.lineTo(canvas.width - 50, originY);
+            ctx.stroke();
+            
+            // Y axis
+            ctx.beginPath();
+            ctx.moveTo(originX, 50);
+            ctx.lineTo(originX, canvas.height - 50);
+            ctx.stroke();
+        }
+        
+        // Initial draw
+        draw();
+    </script>
+</body>
+</html>
